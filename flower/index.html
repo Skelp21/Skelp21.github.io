@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Цветок для тебя</title>
+<meta name="claude:search" content="Анимация на чёрном фоне: объёмный розовый цветок, собранный из слов, распускается, вращается и рассыпается на искры. Снизу бежит окно с кодом. Мини-приложение Telegram, открытка, ASCII flower.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Manrope:wght@300&display=swap" rel="stylesheet">
+<script async src="https://telegram.org/js/telegram-web-app.js" onload="tgInit()"></script>
+<script>
+// Внутри Telegram: на весь экран, чёрная шапка, без закрытия свайпом
+function tgInit(){try{const w=Telegram.WebApp;w.ready();w.expand();
+ for(const f of['setHeaderColor','setBackgroundColor','setBottomBarColor'])try{w[f]('#000000')}catch{}
+ try{w.disableVerticalSwipes()}catch{}}catch{}}
+</script>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;overflow:hidden;color:#cfcfd4;overscroll-behavior:none}
+#app{position:relative;height:100vh;height:100dvh;max-width:560px;margin:auto;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none}
+h1{margin:0;padding:clamp(20px,5vh,48px) 20px 0;text-align:center;font:300 clamp(19px,5.4vw,25px)/1.35 Manrope,system-ui,sans-serif;letter-spacing:.02em;min-height:calc(clamp(20px,5vh,48px) + 1.4em);flex:none;overflow-wrap:anywhere}
+#cur{display:inline-block;width:1.5px;height:1.05em;background:#e8b9c8;vertical-align:-.16em;margin-left:2px}
+#stage{flex:1;min-height:0;position:relative;touch-action:none;cursor:grab}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#code{flex:none;margin:0 14px;height:172px;background:#0a0b0f;border:1px solid #16181f;border-bottom:0;border-radius:16px 16px 0 0;overflow:hidden;font:400 13px/22px 'JetBrains Mono',ui-monospace,Menlo,monospace}
+#bar{height:46px;display:flex;align-items:center;gap:9px;padding:0 15px;color:#6a6d77;border-bottom:1px solid #12141a}
+#bar i{width:11px;height:11px;border-radius:50%}
+#bar span{margin-left:8px}
+#view{height:126px;overflow:hidden;position:relative}
+#lines{white-space:pre;will-change:transform}
+#lines div{height:22px;padding-left:46px;position:relative;color:#b9bdc9}
+#lines div::before{content:attr(data-n);position:absolute;left:0;width:28px;text-align:right;color:#30333d}
+#lines .on{background:#13151d}#lines .on::before{color:#a9adb9}
+.k{color:#d1558a}.f{color:#6fa3e0}.s{color:#93bd78}.n{color:#d79a5c}.c{color:#565a66}
+@media(max-height:560px){#code{height:112px}}
+</style></head><body>
+<div id="app">
+ <h1><span id="ttl"></span><span id="cur"></span></h1>
+ <div id="stage"><canvas id="cv" role="img" aria-label="Цветок из слов"></canvas></div>
+ <div id="code" aria-hidden="true"><div id="bar"><i style="background:#e0443e"></i><i style="background:#dea123"></i><i style="background:#1aab29"></i><span>flower.py — grow()</span></div><div id="view"><div id="lines"></div></div></div>
+</div>
+<script>{
+/* ===== НАСТРОЙКИ ===== */
+const CFG={
+  text:'для тебя',        // слова по умолчанию (бот может передать свои)
+  bloom:[.9,5.2],         // секунды: начало и конец раскрытия
+  dissolve:12,            // когда цветок рассыпается
+  loop:16.5,              // длина цикла
+  spin:.42,               // скорость вращения
+  // лепестки: [сколько, длина, наклон в раскрытом виде, загиб наружу]
+  layers:[[3,.34,.12,.25],[4,.52,.34,.40],[5,.74,.62,.50],[5,.98,.92,.52],[6,1.20,1.22,.50]]
+};
+/* ===================== */
+const $=i=>document.getElementById(i);
+// текст: ?text=... или startapp-параметр Telegram (base64url)
+const q=new URLSearchParams(location.search);
+const dec=s=>{try{return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)))}catch{return ''}};
+const TEXT=((q.get('text')||dec(q.get('tgWebAppStartParam')||'')).replace(/\s+/g,' ').trim()||CFG.text).slice(0,60);
+const WORD=[...(TEXT.replace(/ /g,'*')+'*')], TITLE=[...(TEXT+(/[.!?:…)]$/.test(TEXT)?'':':'))];
+
+/* --- окно с кодом --- */
+const SRC=`import math
+from stage import Stage, blend, ease
+
+TEXT = ${JSON.stringify(TEXT+' ')}
+RINGS = [(3, .40), (4, .56), (5, .74), (6, .92), (6, 1.10), (7, 1.24)]
+
+def spine(ring, u, open):
+    lean = blend(0.05, 0.10 + ring * 0.23, open)
+    return lean + 0.6 * open * u ** 2
+
+def leaf(ring, i, u, v, open):
+    count, size = RINGS[ring]
+    turn = math.tau * i / count + ring * 0.6
+    wide = size * 0.6 * math.sin(math.pi * u ** 0.8) ** 0.6
+    a = spine(ring, u, open)
+    return turn, size * u * math.sin(a), v * wide
+
+def light(normal):
+    lamp = (-0.52, 0.62, 0.59)
+    glow = max(0, sum(a * b for a, b in zip(normal, lamp)))
+    return 0.12 + 0.95 * glow ** 1.4
+
+def draw(stage, t):
+    open = ease((t - 0.9) / 4.3)
+    near = stage.depth_buffer()
+    for ring, (count, _) in enumerate(RINGS):
+        for i in range(count):
+            for u, v in stage.mesh(30, 25):
+                p = leaf(ring, i, u, v, open)
+                x, y, z = stage.look(p, yaw=t * 0.42)
+                if z > near[y][x]:
+                    near[y][x] = z
+                    letter = TEXT[(x + y * 3) % len(TEXT)]
+                    stage.write(x, y, letter, light(p))
+
+def scatter(stage, dt):
+    for spark in stage.sparks():
+        spark.x += spark.speed * dt
+        spark.y += math.sin(spark.age * 3) * dt
+        spark.alpha *= 0.97
+
+def grow():
+    stage = Stage(title=TEXT)
+    while stage.open:
+        t = stage.clock % 16.5
+        draw(stage, t) if t < 12 else scatter(stage, 1 / 60)
+        stage.show()
+
+grow()  # 🌸`.split('\n');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const hl=l=>l.replace(/("(?:[^"\\]|\\.)*")|(#.*)|\b(import|from|def|return|for|in|if|else|while)\b|\b(\d*\.?\d+)\b|(\w+)(?=\()|[&<]/g,(m,s,c,k,n,f)=>s?`<span class=s>${esc(s)}</span>`:c?`<span class=c>${esc(c)}</span>`:k?`<span class=k>${k}</span>`:n?`<span class=n>${n}</span>`:f?`<span class=f>${f}</span>`:esc(m));
+$('lines').innerHTML=SRC.map((l,i)=>`<div data-n="${i+1}">${hl(l)||' '}</div>`).join('');
+const rows=[...$('lines').children];let onRow=-1;
+function code(t){
+  const p=Math.min(1,t/(CFG.loop-1.2))*(SRC.length-1),k=Math.round(p),h=$('view').clientHeight;
+  $('lines').style.transform=`translateY(${-Math.max(0,Math.min(SRC.length*22-h,p*22-h/2+11)).toFixed(1)}px)`;
+  if(k!==onRow){rows[onRow]?.classList.remove('on');rows[k].classList.add('on');onRow=k}
+}
+
+/* --- холст и буквы --- */
+const cv=$('cv'),g=cv.getContext('2d'),glow=document.createElement('canvas'),gg=glow.getContext('2d');
+let W=0,H=0,D=1,cw=6,ch=9,C=0,R=0,zb,sh,ao,id,hue,img,atlas,sx=0;
+const N=20,glyphs=[...new Set(WORD)],gi=WORD.map(c=>glyphs.indexOf(c));
+// палитра: тёмная вишня -> маджента -> розовый -> белый
+const stops=[[0,28,0,14],[.3,112,4,52],[.56,205,16,98],[.76,240,82,160],[.9,252,196,226],[1,255,255,255]];
+const pal=x=>{for(let i=1;i<stops.length;i++)if(x<=stops[i][0]){const a=stops[i-1],b=stops[i],k=(x-a[0])/(b[0]-a[0]);return[1,2,3].map(j=>a[j]+(b[j]-a[j])*k)}return[255,255,255]};
+const PAL=Array.from({length:N},(_,i)=>pal(i/(N-1)));
+const GOLD=[255,205,110];
+function build(){
+  const r=$('stage').getBoundingClientRect();if(r.width<10||r.height<10)return;
+  D=Math.min(3,devicePixelRatio||1);W=r.width;H=r.height;cv.width=W*D;cv.height=H*D;
+  const S=Math.min(W,H*1.02);cw=Math.max(4,S/90);ch=cw*1.42;
+  C=Math.ceil(W/cw);R=Math.ceil(H/ch);
+  zb=new Float32Array(C*R);sh=new Float32Array(C*R);ao=new Float32Array(C*R).fill(1);id=new Uint8Array(C*R);hue=new Uint8Array(C*R);
+  glow.width=C;glow.height=R;img=gg.createImageData(C,R);
+  // атлас: каждая буква во всех яркостях
+  sx=Math.ceil(cw*D);const sy=Math.ceil(ch*D);
+  atlas=document.createElement('canvas');atlas.width=sx*glyphs.length;atlas.height=sy*(N+1);
+  const a=atlas.getContext('2d');a.font=`700 ${cw*D*1.62}px "JetBrains Mono",ui-monospace,Menlo,monospace`;a.textAlign='center';a.textBaseline='middle';
+  for(let i=0;i<=N;i++){a.fillStyle=`rgb(${(i<N?PAL[i]:GOLD).map(Math.round)})`;
+    glyphs.forEach((c,j)=>{a.save();a.beginPath();a.rect(j*sx,i*sy,sx,sy);a.clip();a.fillText(c,(j+.5)*sx,(i+.52)*sy);a.restore()})}
+  atlas.sy=sy;
+}
+
+/* --- цветок --- */
+const ease=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)},mix=(a,b,k)=>a+(b-a)*k;
+const U=60,V=54,P=new Float32Array((U+1)*(V+1)*3),NN=new Float32Array((U+1)*(V+1)*3);
+const L=(()=>{const v=[-.52,.62,.59],m=Math.hypot(...v);return v.map(x=>x/m)})();
+let yawU=0,pitU=0;
+const NB=[[[1,0],.12],[[-1,0],.12],[[0,1],.12],[[0,-1],.12],[[2,0],.45],[[-2,0],.45],[[1,1],.4],[[-1,1],.4],[[1,-1],.4],[[-1,-1],.4],[[3,0],.75],[[-3,0],.75],[[0,2],.6],[[0,-2],.6]];
+function plot(x,y,z,s,h,n){
+  const X=x/cw|0,Y=y/ch|0;if(x<0||y<0||X>=C||Y>=R)return;const i=Y*C+X;
+  if(z>zb[i]){zb[i]=z;sh[i]=s;hue[i]=h;id[i]=n}
+}
+function flower(t){
+  zb.fill(-1e9);sh.fill(0);hue.fill(0);
+  const T=(t-CFG.bloom[0])/(CFG.bloom[1]-CFG.bloom[0]);if(T<=0)return;
+  const yaw=t*CFG.spin+yawU,pit=.86+pitU+Math.sin(t*.5)*.05,cp=Math.cos(pit),sp=Math.sin(pit);
+  const S=Math.min(W*.47,H*.50)/1.2*mix(.3,1,ease(T*1.5)),cx=W/2,cy=H*.5;
+  CFG.layers.forEach(([n,len,tilt,curl],l)=>{
+    const o=ease(T*1.55-l*.11),grow=mix(.25,1,ease(T*1.7-l*.13));if(grow<=.26&&l)return;
+    const le=len*grow,a0=mix(.03,tilt,o),cu=mix(-.25,curl,o)+Math.sin(t*1.3+l)*.02;
+    // один лепесток слоя
+    let r=.03+l*.012,y=-.10-l*.075,k=0;
+    for(let i=0;i<=U;i++){const u=i/U,a=a0+cu*u*u*1.5;
+      if(i){r+=le/U*Math.sin(a);y+=le/U*Math.cos(a)}
+      const w=le*.50*Math.pow(Math.sin(Math.PI*Math.min(.985,.05+.94*Math.pow(u,1.25))),.6);
+      for(let j=0;j<=V;j++){const v=j/V*2-1,c=-.42*w*v*v,wv=.008*Math.sin(v*5+l)*u;
+        P[k++]=r-c*Math.cos(a)+wv;P[k++]=y+c*Math.sin(a)+wv;P[k++]=v*w}}
+    const at=(i,j,d)=>P[(i*(V+1)+j)*3+d];
+    for(let i=0;i<=U;i++)for(let j=0;j<=V;j++){
+      const i0=Math.max(0,i-1),i1=Math.min(U,i+1),j0=Math.max(0,j-1),j1=Math.min(V,j+1);
+      const ax=at(i1,j,0)-at(i0,j,0),ay=at(i1,j,1)-at(i0,j,1),az=at(i1,j,2)-at(i0,j,2);
+      const bx=at(i,j1,0)-at(i,j0,0),by=at(i,j1,1)-at(i,j0,1),bz=at(i,j1,2)-at(i,j0,2);
+      let x=ay*bz-az*by,yy=az*bx-ax*bz,z=ax*by-ay*bx;const m=Math.hypot(x,yy,z)||1,q=(i*(V+1)+j)*3;
+      NN[q]=x/m;NN[q+1]=yy/m;NN[q+2]=z/m}
+    for(let p=0;p<n;p++){
+      const lift=(p%2)*.035+(p===n-1&&n%2?.017:0),f=Math.PI*2*p/n+l*.62+yaw,c=Math.cos(f),s=Math.sin(f);
+      for(let i=0;i<=U;i++)for(let j=0;j<=V;j++){
+        const q=(i*(V+1)+j)*3,u=i/U,v=Math.abs(j/V*2-1);
+        const x=P[q]*c-P[q+2]*s,z=P[q]*s+P[q+2]*c,y=P[q+1]+lift,Y=y*cp-z*sp,Z=y*sp+z*cp,per=3.6/(3.6-Z);
+        let nx=NN[q]*c-NN[q+2]*s,nz=NN[q]*s+NN[q+2]*c,ny=NN[q+1],nY=ny*cp-nz*sp,nZ=ny*sp+nz*cp;
+        if(nZ<0){nx=-nx;nY=-nY;nZ=-nZ}
+        const d=Math.max(0,nx*L[0]+nY*L[1]+nZ*L[2]);
+        // тень у основания и по краю, чтобы лепестки отделялись друг от друга
+        const edge=Math.max(v,u*u*u),rim=edge>.8?1-(edge-.8)*3.2:1;
+        const b=(.34+.68*Math.pow(d,2.6))*mix(.12,1,Math.min(1,u*1.45))*rim*mix(.5,1,Math.min(1,(l+1)/3.4))*mix(.72,1,Math.min(1,(Z+1.1)/1.5));
+        plot(cx+x*per*S,cy-Y*per*S,Z,b,0,l*8+p+1)}}
+  });
+  // тень от лепестка, который ближе к зрителю: даёт чёткие границы
+  for(let y=1;y<R-1;y++)for(let x=3;x<C-3;x++){const i=y*C+x,z=zb[i];if(z<-9)continue;
+    let k=1;for(const [d,w] of NB){const j=i+d[1]*C+d[0];if(j>=0&&j<C*R&&id[j]!==id[i]&&zb[j]>z+.015)k=Math.min(k,w)}
+    ao[i]=k}
+  for(let y=1;y<R-1;y++)for(let x=2;x<C-2;x++){const i=y*C+x;if(zb[i]>-9)sh[i]*=ao[i]}
+  // золотые тычинки
+  const o=ease(T*1.4-.5);if(o>0)for(let i=0;i<9;i++){const f=i*2.4+yaw,r=.06*Math.sqrt(i/9)*o,x=Math.cos(f)*r,z=Math.sin(f)*r,y=.2*o;
+    plot(cx+x*S*1.1,cy-(y*cp-z*sp)*S*1.1,y*sp+z*cp+.12,.7,1,99)}
+}
+function paint(t){
+  g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,cv.width,cv.height);
+  const d=img.data,sy=atlas.sy;let k=0;
+  for(let i=0;i<C*R;i++,k+=4){const s=Math.min(1,sh[i]);
+    if(s<=.02){d[k+3]=0;d[k]=d[k+1]=d[k+2]=0;continue}
+    const c=hue[i]?GOLD:PAL[s*(N-1)|0],m=.18+.24*s;d[k]=c[0]*m;d[k+1]=c[1]*m;d[k+2]=c[2]*m;d[k+3]=255}
+  gg.putImageData(img,0,0);
+  g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(glow,0,0,C*cw*D,R*ch*D);
+  g.globalCompositeOperation='lighter';
+  for(let y=0,i=0;y<R;y++)for(let x=0;x<C;x++,i++){const s=Math.min(1,sh[i]);if(s<=.02)continue;
+    g.drawImage(atlas,gi[(x+y*3)%WORD.length]*sx,(hue[i]?N:s*(N-1)|0)*sy,sx,sy,Math.round(x*cw*D),Math.round(y*ch*D),sx,sy)}
+}
+
+/* --- искры --- */
+let sparks=null;
+function burst(){sparks=[];const every=C*R>5000?2:1;
+  for(let i=0;i<C*R;i++)if(sh[i]>.05&&(every===1||Math.random()<.5)){const x=i%C*cw+cw/2,y=(i/C|0)*ch+ch/2,a=Math.random()*6.28,v=10+Math.random()*46;
+    sparks.push({x,y,vx:Math.cos(a)*v+(x-W/2)*.12,vy:Math.sin(a)*v-12,p:Math.random()*6.28,l:1.1+Math.random()*2.1,r:.6+Math.random()*1.1,c:hue[i]?GOLD:pal(Math.min(1,sh[i]+.12)),d:(x/W)*.45+Math.random()*.25})}}
+function dust(age,dt){
+  g.setTransform(D,0,0,D,0,0);g.globalCompositeOperation='source-over';g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);g.globalCompositeOperation='lighter';
+  for(const s of sparks){const a=age-s.d;
+    if(a>0){s.vx+=58*dt;s.x+=s.vx*dt;s.y+=(s.vy+Math.sin(age*3+s.p)*20)*dt}
+    const f=a>0?1-a/s.l:1;if(f<=0)continue;
+    g.fillStyle=`rgb(${s.c.map(Math.round)})`;g.globalAlpha=f*.16;g.beginPath();g.arc(s.x,s.y,s.r*3.4,0,7);g.fill();
+    g.globalAlpha=f;g.beginPath();g.arc(s.x,s.y,s.r,0,7);g.fill()}
+  g.globalAlpha=1}
+
+/* --- время, палец --- */
+let t=0,last=0,drag=null,shown='';
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function frame(now){
+  requestAnimationFrame(frame);if(!atlas)return;
+  const dt=Math.min(.05,(now-last)/1000||0);last=now;t+=dt;
+  if(calm)t=7;
+  if(t>=CFG.loop){t=0;sparks=null}
+  const s=TITLE.slice(0,Math.max(0,Math.floor((t-.35)*9))).join('');if(s!==shown)$('ttl').textContent=shown=s;
+  $('cur').style.opacity=t%1<.55?1:0;code(t);
+  if(!drag){yawU+=vyaw*dt;vyaw*=Math.pow(.12,dt);pitU*=Math.pow(.4,dt)}
+  if(t<CFG.dissolve){flower(t);paint(t)}
+  else{if(!sparks){flower(t);burst()}dust(t-CFG.dissolve,dt)}
+}
+let vyaw=0;const st=$('stage');
+st.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,m:0};try{st.setPointerCapture(e.pointerId)}catch{}});
+st.addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.m+=Math.abs(dx)+Math.abs(dy);yawU-=dx*.009;vyaw=-dx*.3;pitU=Math.max(-.6,Math.min(.6,pitU+dy*.006));drag.x=e.clientX;drag.y=e.clientY});
+const up=()=>{if(drag&&drag.m<6&&t>CFG.bloom[1]&&t<CFG.dissolve)t=CFG.dissolve;drag=null}; // касание — рассыпать
+st.addEventListener('pointerup',up);st.addEventListener('pointercancel',()=>drag=null);
+const ro=new ResizeObserver(build);ro.observe(st);build();
+document.fonts?.load('700 12px "JetBrains Mono"','дtя*').then(build).catch(()=>{});
+requestAnimationFrame(frame);
+}</script></body></html>
