@@ -1,6 +1,11 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8">
 <title>Цветок для тебя</title>
+<script>
+// ссылка ...?startapp=tree открывает ёлку вместо цветка
+(()=>{let s=new URLSearchParams(location.search).get('tgWebAppStartParam');if(!s)try{s=new URLSearchParams(new URLSearchParams(location.hash.slice(1)).get('tgWebAppData')||'').get('start_param')}catch{}
+if(/^tree(_|$)/.test(s||''))location.replace('../tree/'+location.search+location.hash)})();
+</script>
 <meta name="claude:search" content="Анимация на чёрном фоне: объёмный розовый цветок, собранный из слов, распускается, вращается и рассыпается на искры. Снизу бежит окно с кодом. Мини-приложение Telegram, открытка, ASCII flower.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#000000">
